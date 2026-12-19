@@ -3,8 +3,9 @@ import { api } from '../api';
 import { Globe, TrendingUp, PieChart, Award, Search, Plus, Edit2, Trash2 } from 'lucide-react';
 import CrudTableModal from './CrudTableModal';
 import DeleteConfirmModal from './DeleteConfirmModal';
+import AiSuggestBox from './AiSuggestBox';
 
-export default function MercadoCupView() {
+export default function MercadoCupView({ onNavigate, onAskCopilot }) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedMercado, setSelectedMercado] = useState('');
@@ -68,6 +69,9 @@ export default function MercadoCupView() {
           </div>
         </div>
       </div>
+
+      {/* Sugerencias IA de mercado */}
+      <AiSuggestBox modulo="mercado" onNavigate={onNavigate} onAskCopilot={onAskCopilot} />
 
       {/* Market Share Table */}
       <div className="card">

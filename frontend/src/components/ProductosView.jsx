@@ -3,8 +3,9 @@ import { api } from '../api';
 import { Plus, Search, Filter, Pill, ShieldCheck, Tag, Edit2, Trash2, Copy } from 'lucide-react';
 import CrudTableModal from './CrudTableModal';
 import DeleteConfirmModal from './DeleteConfirmModal';
+import AiSuggestBox from './AiSuggestBox';
 
-export default function ProductosView() {
+export default function ProductosView({ onNavigate, onAskCopilot }) {
   const [productos, setProductos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -99,6 +100,9 @@ export default function ProductosView() {
           </div>
         </div>
       </div>
+
+      {/* Sugerencias IA sobre catálogo y márgenes */}
+      <AiSuggestBox modulo="productos" onNavigate={onNavigate} onAskCopilot={onAskCopilot} />
 
       {/* Catalog Table */}
       <div className="card">

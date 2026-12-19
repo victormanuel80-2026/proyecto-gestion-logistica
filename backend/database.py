@@ -222,6 +222,62 @@ def init_db():
     );
     """)
 
+    # 13. Proyecciones Comerciales por Cantidades y Precio Unitario (Gerencia -> Directorio)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS proyecciones_comerciales (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        gestion_id INTEGER NOT NULL DEFAULT 1,
+        titulo TEXT NOT NULL,
+        descripcion TEXT DEFAULT '',
+        estado TEXT NOT NULL DEFAULT 'BORRADOR', -- BORRADOR, DESIGNADO_GERENCIA, APROBADO_DIRECTORIO, OBSERVADO
+        gerente_comercial TEXT DEFAULT 'Lic. Carlos Montero (Gerente Comercial)',
+        fecha_designacion TEXT,
+        comentario_gerencia TEXT DEFAULT '',
+        aprobado_por_directorio TEXT DEFAULT '',
+        fecha_aprobacion TEXT,
+        comentario_directorio TEXT DEFAULT '',
+        acta_directorio TEXT DEFAULT '',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (gestion_id) REFERENCES gestiones_fiscales(id)
+    );
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS proyeccion_comercial_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        proyeccion_id INTEGER NOT NULL,
+        producto_id INTEGER NOT NULL,
+        cantidad_proyectada REAL NOT NULL DEFAULT 0,
+        precio_unitario_designado REAL NOT NULL DEFAULT 0,
+        monto_total REAL NOT NULL DEFAULT 0,
+        meses_json TEXT DEFAULT '[]',
+        ia_cantidad_sugerida REAL DEFAULT 0,
+        ia_precio_sugerido REAL DEFAULT 0,
+        ia_motivo TEXT DEFAULT '',
+        notas TEXT DEFAULT '',
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(proyeccion_id, producto_id),
+        FOREIGN KEY (proyeccion_id) REFERENCES proyecciones_comerciales(id),
+        FOREIGN KEY (producto_id) REFERENCES productos(id)
+    );
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS proyeccion_aprobaciones_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        proyeccion_id INTEGER NOT NULL,
+        accion TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        rol TEXT NOT NULL,
+        comentario TEXT DEFAULT '',
+        resumen_total_unidades REAL DEFAULT 0,
+        resumen_total_monto REAL DEFAULT 0,
+        timestamp TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (proyeccion_id) REFERENCES proyecciones_comerciales(id)
+    );
+    """)
+
     # Poblar catálogos la primera vez a partir de los datos existentes
     from crud_config import CATALOG_SOURCES
     if cursor.execute("SELECT COUNT(*) FROM catalogos").fetchone()[0] == 0:

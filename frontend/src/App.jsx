@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  BarChart3, Pill, FileSpreadsheet, Calendar, Network, 
-  Cpu, Globe, DollarSign, ShieldCheck, Bot, Sparkles, User, Filter,
-  Database, Settings
+import {
+  BarChart3, Pill, FileSpreadsheet, Calendar, Network,
+  Cpu, Globe, DollarSign, ShieldCheck, Sparkles, Database,
+  Settings, Calculator, Briefcase, HelpCircle, Menu, X
 } from 'lucide-react';
 
 import { api } from './api';
@@ -17,7 +17,17 @@ import PreciosView from './components/PreciosView';
 import DataMasterView from './components/DataMasterView';
 import ConfiguracionView from './components/ConfiguracionView';
 import AuditoriaView from './components/AuditoriaView';
+import ProyeccionComercialView from './components/ProyeccionComercialView';
+import ExplicacionCalculoView from './components/ExplicacionCalculoView';
 import CopilotModal from './components/CopilotModal';
+import GuiaFacilModal from './components/GuiaFacilModal';
+
+const ACTIVE_ROLES = [
+  { label: 'Gerente Comercial (Lic. Carlos Montero)', value: 'Lic. Carlos Montero (Gerente Comercial)', short: 'GC' },
+  { label: 'Directorio Ejecutivo', value: 'Directorio Ejecutivo', short: 'DR' },
+  { label: 'Planificador de Demanda', value: 'Ing. David Terrazas (Planificador)', short: 'PD' },
+  { label: 'Administrador General', value: 'Administrador General', short: 'AD' },
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -27,80 +37,168 @@ export default function App() {
     sector: 'Farmacéutico',
     moneda: 'Bs.'
   });
-  
+
   // Global Filters
   const [selectedRegional, setSelectedRegional] = useState('');
   const [selectedLinea, setSelectedLinea] = useState('');
+  const [regionalesDisponibles, setRegionalesDisponibles] = useState([]);
   const [lineasDisponibles, setLineasDisponibles] = useState([]);
+
+  // Copilot, Guide & Mobile Nav
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotInitialQuery, setCopilotInitialQuery] = useState('');
+  const [copilotContext, setCopilotContext] = useState(null);
+  const [guiaOpen, setGuiaOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Active User / Role
+  const [activeUser, setActiveUser] = useState(() => {
+    try {
+      return localStorage.getItem('erp_active_user') || ACTIVE_ROLES[0].value;
+    } catch {
+      return ACTIVE_ROLES[0].value;
+    }
+  });
 
   useEffect(() => {
     api.getConfig().then(cfg => {
       if (cfg) setConfig(cfg);
     });
-    // Load catalog options for business lines dynamically
+    api.getRegionales().then(regs => {
+      if (Array.isArray(regs)) setRegionalesDisponibles(regs);
+    }).catch(() => {});
     api.listRows('catalogos', { f_tipo: 'linea', limit: 50 }).then(res => {
       if (res.rows?.length) {
         setLineasDisponibles(res.rows.map(r => r.valor));
       }
-    });
+    }).catch(() => {});
   }, []);
 
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard Gerencial', icon: BarChart3, badge: 'En Vivo' },
-    { id: 'productos', label: 'Catálogo de Artículos', icon: Pill },
-    { id: 'historico', label: 'Histórico Ventas & Excel', icon: FileSpreadsheet },
-    { id: 'presupuesto', label: 'Presupuesto Fiscal (Abr-Mar)', icon: Calendar, badge: '5 Escenarios' },
-    { id: 'orden_item', label: 'Planificación Orden × Ítem', icon: Network },
-    { id: 'forecast', label: 'Forecast IA & Solver', icon: Cpu, badge: 'AutoML' },
-    { id: 'mercado', label: 'Inteligencia de Mercado', icon: Globe },
-    { id: 'precios', label: 'Gestión Precios & Impacto', icon: DollarSign },
-    { id: 'data_master', label: 'Gestor Tablas & CRUD', icon: Database, badge: '12 Tablas' },
-    { id: 'configuracion', label: 'Configuración Empresa & Sector', icon: Settings, badge: 'Multi-sector' },
-    { id: 'auditoria', label: 'Seguridad & Auditoría', icon: ShieldCheck },
+  const handleUserChange = (val) => {
+    setActiveUser(val);
+    try {
+      localStorage.setItem('erp_active_user', val);
+    } catch {}
+  };
+
+  const openCopilotWith = (query = '', ctx = null) => {
+    setCopilotInitialQuery(query);
+    setCopilotContext(ctx || { modulo: activeTab, regionalId: selectedRegional, linea: selectedLinea });
+    setCopilotOpen(true);
+  };
+
+  const handleNavigate = (tab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+  };
+
+  const navGroups = [
+    {
+      title: 'Inicio y Transparencia',
+      items: [
+        { id: 'dashboard', label: 'Inicio y Dashboard', icon: BarChart3, badge: 'En Vivo' },
+        { id: 'explicacion', label: '¿Cómo se Calcula?', icon: Calculator, badge: 'Paso a Paso' },
+      ]
+    },
+    {
+      title: 'Planificación y Aprobación',
+      items: [
+        { id: 'proyeccion', label: 'Proyección Gerencia → Dir.', icon: Briefcase, badge: 'Cant × Precio' },
+        { id: 'presupuesto', label: 'Presupuesto Fiscal', icon: Calendar, badge: '5 Escenarios' },
+        { id: 'orden_item', label: 'Planificación Cliente', icon: Network },
+      ]
+    },
+    {
+      title: 'Inteligencia e IA',
+      items: [
+        { id: 'forecast', label: 'Pronósticos IA y Solver', icon: Cpu, badge: 'AutoML' },
+        { id: 'precios', label: 'Simulador de Precios', icon: DollarSign },
+        { id: 'mercado', label: 'Estudio de Mercado', icon: Globe },
+      ]
+    },
+    {
+      title: 'Datos y Administración',
+      items: [
+        { id: 'productos', label: 'Catálogo de Artículos', icon: Pill },
+        { id: 'historico', label: 'Ventas Históricas & Excel', icon: FileSpreadsheet },
+        { id: 'data_master', label: 'Gestor de Tablas', icon: Database, badge: '12' },
+        { id: 'configuracion', label: 'Configuración Empresa', icon: Settings },
+        { id: 'auditoria', label: 'Auditoría y Usuarios', icon: ShieldCheck },
+      ]
+    }
   ];
+
+  const currentRoleShort = ACTIVE_ROLES.find(r => r.value === activeUser)?.short || 'US';
 
   return (
     <div className="app-container">
       {/* Sidebar Navigation */}
-      <aside className="sidebar">
-        <div className="brand-header">
-          <div className="brand-logo-icon">
-            {config.empresa_nombre ? config.empresa_nombre.charAt(0).toUpperCase() : 'E'}
+      <aside className={`sidebar ${mobileMenuOpen ? 'open' : ''}`}>
+        <div className="brand-header" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            <div className="brand-logo-icon">
+              {config.empresa_nombre ? config.empresa_nombre.charAt(0).toUpperCase() : 'E'}
+            </div>
+            <div className="brand-info" style={{ minWidth: 0 }}>
+              <h2 title={config.empresa_nombre} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {config.empresa_nombre}
+              </h2>
+              <p>{config.sector || 'ERP Comercial'}</p>
+            </div>
           </div>
-          <div className="brand-info">
-            <h2 title={config.empresa_nombre}>{config.empresa_nombre}</h2>
-            <p>{config.sector || 'ERP Comercial'}</p>
-          </div>
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Cerrar menú"
+          >
+            <X size={16} />
+          </button>
         </div>
 
         <nav className="nav-menu">
-          <div className="nav-section-title">Módulos del Sistema</div>
-          {navItems.map(item => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <div 
-                key={item.id} 
-                className={`nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => setActiveTab(item.id)}
-              >
-                <Icon size={18} />
-                <span>{item.label}</span>
-                {item.badge && <span className="nav-item-badge">{item.badge}</span>}
-              </div>
-            );
-          })}
+          {navGroups.map((grp, gIdx) => (
+            <React.Fragment key={gIdx}>
+              <div className="nav-section-title">{grp.title}</div>
+              {grp.items.map(item => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={`nav-item ${isActive ? 'active' : ''}`}
+                    onClick={() => handleNavigate(item.id)}
+                  >
+                    <Icon size={17} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
+                    {item.badge && <span className="nav-item-badge">{item.badge}</span>}
+                  </div>
+                );
+              })}
+            </React.Fragment>
+          ))}
         </nav>
 
-        {/* User Footer */}
+        {/* User Role Switcher Footer */}
         <div className="sidebar-footer">
-          <div className="user-pill">
-            <div className="user-avatar">AD</div>
-            <div className="user-details">
-              <h4>Administrador General</h4>
-              <span>● Moneda: {config.moneda || 'Bs.'}</span>
+          <div className="user-pill" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="user-avatar">{currentRoleShort}</div>
+              <div className="user-details">
+                <h4 style={{ fontSize: '0.75rem' }}>Modo / Rol Activo</h4>
+                <span>● Moneda: {config.moneda || 'Bs.'}</span>
+              </div>
             </div>
+            <select
+              className="custom-select"
+              style={{ width: '100%', fontSize: '0.74rem', padding: '5px 8px' }}
+              value={activeUser}
+              onChange={e => handleUserChange(e.target.value)}
+            >
+              {ACTIVE_ROLES.map(r => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </select>
           </div>
         </div>
       </aside>
@@ -109,35 +207,43 @@ export default function App() {
       <main className="main-wrapper">
         {/* Sticky Top Header with Global Filters */}
         <header className="top-header">
-          <div className="header-title-zone">
-            <h1>{config.empresa_nombre} · Planificación Comercial & Forecasting IA</h1>
-            <p>
-              Sector: <strong>{config.sector || 'Comercial'}</strong> | Ciclo Presupuestario: Gestión 2026-2027 (Abril – Marzo)
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Abrir menú"
+            >
+              <Menu size={18} />
+            </button>
+            <div className="header-title-zone">
+              <h1>{config.empresa_nombre} · Planificación Comercial & IA</h1>
+              <p>
+                Sector: <strong>{config.sector || 'Comercial'}</strong> | Gestión 2026-2027 (Abril – Marzo)
+              </p>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             {/* Global Filters Bar */}
             <div className="global-filters">
               <div className="filter-group">
                 <label>Regional:</label>
-                <select 
+                <select
                   className="custom-select"
                   value={selectedRegional}
                   onChange={e => setSelectedRegional(e.target.value)}
                 >
                   <option value="">Nacional (Todas)</option>
-                  <option value="1">Santa Cruz</option>
-                  <option value="2">La Paz - El Alto</option>
-                  <option value="3">Cochabamba</option>
-                  <option value="4">Chuquisaca</option>
-                  <option value="5">Tarija</option>
+                  {regionalesDisponibles.map(r => (
+                    <option key={r.id} value={r.id}>{r.nombre}</option>
+                  ))}
                 </select>
               </div>
 
               <div className="filter-group">
                 <label>Línea:</label>
-                <select 
+                <select
                   className="custom-select"
                   value={selectedLinea}
                   onChange={e => setSelectedLinea(e.target.value)}
@@ -146,19 +252,21 @@ export default function App() {
                   {lineasDisponibles.map((l, i) => (
                     <option key={i} value={l}>{l}</option>
                   ))}
-                  {!lineasDisponibles.length && (
-                    <>
-                      <option value="Línea Ética">Línea Ética</option>
-                      <option value="Línea Cardiometabólica">Línea Cardiometabólica</option>
-                      <option value="Línea Respiratoria">Línea Respiratoria</option>
-                    </>
-                  )}
                 </select>
               </div>
             </div>
 
-            {/* AI Copilot Trigger Button */}
-            <button className="copilot-trigger-btn" onClick={() => setCopilotOpen(true)}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ padding: '8px 12px', fontSize: '0.82rem' }}
+              onClick={() => setGuiaOpen(true)}
+              title="Aprende a usar el sistema en 4 pasos sencillos"
+            >
+              <HelpCircle size={16} color="var(--accent-cyan)" /> Guía Fácil
+            </button>
+
+            <button className="copilot-trigger-btn" onClick={() => openCopilotWith('')}>
               <Sparkles size={16} />
               <span>Copilot IA</span>
             </button>
@@ -168,45 +276,69 @@ export default function App() {
         {/* View Routing */}
         <section className="content-body">
           {activeTab === 'dashboard' && (
-            <DashboardView 
-              regionalId={selectedRegional ? parseInt(selectedRegional) : null} 
-              linea={selectedLinea || null} 
+            <DashboardView
+              regionalId={selectedRegional ? parseInt(selectedRegional) : null}
+              linea={selectedLinea || null}
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
+            />
+          )}
+
+          {activeTab === 'explicacion' && (
+            <ExplicacionCalculoView
+              regionalId={selectedRegional ? parseInt(selectedRegional) : null}
+              linea={selectedLinea || null}
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
+            />
+          )}
+
+          {activeTab === 'proyeccion' && (
+            <ProyeccionComercialView
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
             />
           )}
 
           {activeTab === 'productos' && (
-            <ProductosView />
+            <ProductosView onNavigate={handleNavigate} onAskCopilot={openCopilotWith} />
           )}
 
           {activeTab === 'historico' && (
-            <HistoricoVentasView 
-              regionalId={selectedRegional ? parseInt(selectedRegional) : null} 
+            <HistoricoVentasView
+              regionalId={selectedRegional ? parseInt(selectedRegional) : null}
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
             />
           )}
 
           {activeTab === 'presupuesto' && (
-            <PresupuestoView 
-              regionalId={selectedRegional ? parseInt(selectedRegional) : null} 
-              linea={selectedLinea || null} 
+            <PresupuestoView
+              regionalId={selectedRegional ? parseInt(selectedRegional) : null}
+              linea={selectedLinea || null}
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
             />
           )}
 
           {activeTab === 'orden_item' && (
-            <OrdenItemView />
+            <OrdenItemView onNavigate={handleNavigate} onAskCopilot={openCopilotWith} />
           )}
 
           {activeTab === 'forecast' && (
-            <ForecastSolverView 
-              regionalId={selectedRegional ? parseInt(selectedRegional) : null} 
+            <ForecastSolverView
+              regionalId={selectedRegional ? parseInt(selectedRegional) : null}
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
             />
           )}
 
           {activeTab === 'mercado' && (
-            <MercadoCupView />
+            <MercadoCupView onNavigate={handleNavigate} onAskCopilot={openCopilotWith} />
           )}
 
           {activeTab === 'precios' && (
-            <PreciosView />
+            <PreciosView onNavigate={handleNavigate} onAskCopilot={openCopilotWith} />
           )}
 
           {activeTab === 'data_master' && (
@@ -224,7 +356,21 @@ export default function App() {
       </main>
 
       {/* AI Copilot Modal Drawer */}
-      <CopilotModal isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
+      <CopilotModal
+        isOpen={copilotOpen}
+        onClose={() => { setCopilotOpen(false); setCopilotInitialQuery(''); }}
+        initialQuery={copilotInitialQuery}
+        context={copilotContext}
+        onNavigate={handleNavigate}
+      />
+
+      {/* Easy Guide Modal */}
+      <GuiaFacilModal
+        isOpen={guiaOpen}
+        onClose={() => setGuiaOpen(false)}
+        onNavigate={handleNavigate}
+        onOpenCopilot={() => openCopilotWith('')}
+      />
     </div>
   );
 }

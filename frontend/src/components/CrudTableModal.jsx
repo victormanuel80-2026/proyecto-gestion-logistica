@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Save, X, Edit, Plus, AlertCircle, Copy } from 'lucide-react';
+import AiSuggestBox from './AiSuggestBox';
 
 export default function CrudTableModal({ entity, rowId = null, initialData = null, isDuplicate = false, onClose, onSaved }) {
   const [schema, setSchema] = useState(null);
@@ -111,6 +112,18 @@ export default function CrudTableModal({ entity, rowId = null, initialData = nul
               <div style={{ background: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose)', padding: '10px 14px', borderRadius: '8px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <AlertCircle size={16} /> {error}
               </div>
+            )}
+
+            {(entity === 'productos' || entity === 'historico_ventas') && (
+              <AiSuggestBox
+                modulo="crud_form"
+                entidad={entity}
+                data={formData}
+                compact
+                onApply={(vals) => {
+                  setFormData(prev => ({ ...prev, ...vals }));
+                }}
+              />
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { 
-  Calendar, Layers, DollarSign, Package, TrendingUp, Save, Check, 
-  Copy, Sliders, Trash2, Plus, AlertCircle 
+import {
+  Calendar, DollarSign, Package, Check,
+  Copy, Sliders, Trash2, Sparkles, Calculator
 } from 'lucide-react';
-import DeleteConfirmModal from './DeleteConfirmModal';
+import AiSuggestBox from './AiSuggestBox';
+import CalculoStepModal from './CalculoStepModal';
 
-export default function PresupuestoView({ regionalId, linea }) {
+export default function PresupuestoView({ regionalId, linea, onNavigate, onAskCopilot }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [escenarioId, setEscenarioId] = useState(null);
@@ -16,6 +17,8 @@ export default function PresupuestoView({ regionalId, linea }) {
   const [editValue, setEditValue] = useState('');
   const [saveStatus, setSaveStatus] = useState(null);
   const [config, setConfig] = useState({});
+  const [selectedAiProdId, setSelectedAiProdId] = useState(null);
+  const [stepModalOpen, setStepModalOpen] = useState(false);
 
   // Advanced budget tools
   const [copyModalOpen, setCopyModalOpen] = useState(false);
@@ -308,21 +311,48 @@ export default function PresupuestoView({ regionalId, linea }) {
         </div>
       </div>
 
+      {/* Sugerencia IA contextual sobre presupuesto */}
+      <AiSuggestBox
+        modulo="presupuesto"
+        productId={selectedAiProdId}
+        regionalId={regionalId}
+        escenarioId={data.escenario_actual?.id}
+        onApply={selectedAiProdId ? async (vals) => {
+          if (vals.pct_ajuste !== undefined) {
+            await api.bulkAdjustBudget({
+              escenario_id: data.escenario_actual.id,
+              pct: vals.pct_ajuste,
+              campo: 'cantidad',
+              regional_id: regionalId || null,
+              producto_id: selectedAiProdId,
+            });
+            loadPresupuesto();
+          }
+        } : null}
+        onAskCopilot={onAskCopilot}
+        onNavigate={onNavigate}
+      />
+
       {/* Main Budget Grid */}
       <div className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap' }}>
           <div>
             <div className="card-title">
               <Calendar size={18} color="var(--accent-cyan)" />
               Matriz Presupuestaria Gestión 2026-2027 (Abril a Marzo)
             </div>
             <div className="card-subtitle">
-              Escenario: <strong>{data.escenario_actual?.nombre}</strong> | Clic en celda para editar en vivo | Ícono 🗑️ para eliminar fila
+              Escenario: <strong>{data.escenario_actual?.nombre}</strong> | Haz clic en cualquier celda para editar | Botón "💡 IA" para comparar contra pronóstico
             </div>
           </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--accent-emerald)', fontWeight: 600 }}>
-            {data.matriz.length} Productos Planificados
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button type="button" className="btn btn-secondary" style={{ fontSize: '0.76rem', padding: '5px 10px' }} onClick={() => setStepModalOpen(true)}>
+              <Calculator size={14} color="var(--accent-cyan)" /> ¿Cómo se calcula?
+            </button>
+            <span style={{ fontSize: '0.8rem', color: 'var(--accent-emerald)', fontWeight: 600 }}>
+              {data.matriz.length} Productos
+            </span>
+          </div>
         </div>
 
         <div className="table-responsive">
@@ -406,16 +436,27 @@ export default function PresupuestoView({ regionalId, linea }) {
                         : `${moneda} ${Math.round(prod.total_anual_val).toLocaleString('es-BO')}`}
                     </td>
 
-                    {/* Delete row button */}
+                    {/* Action buttons */}
                     <td style={{ textAlign: 'center' }}>
-                      <button
-                        className="btn btn-secondary"
-                        style={{ padding: '3px 6px', color: 'var(--accent-rose)' }}
-                        title="Eliminar este producto del presupuesto"
-                        onClick={() => setDeleteRowModal({ open: true, prodId: prod.producto_id, label: prod.nombre })}
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <div style={{ display: 'inline-flex', gap: '4px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '3px 6px', color: '#c084fc', borderColor: selectedAiProdId === prod.producto_id ? '#c084fc' : undefined }}
+                          title="Pedir sugerencia IA para este producto"
+                          onClick={() => setSelectedAiProdId(prod.producto_id)}
+                        >
+                          <Sparkles size={13} />
+                        </button>
+                        <button
+                          className="btn btn-secondary"
+                          style={{ padding: '3px 6px', color: 'var(--accent-rose)' }}
+                          title="Eliminar este producto del presupuesto"
+                          onClick={() => setDeleteRowModal({ open: true, prodId: prod.producto_id, label: prod.nombre })}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -598,6 +639,17 @@ export default function PresupuestoView({ regionalId, linea }) {
           </div>
         </div>
       )}
+
+      <CalculoStepModal
+        isOpen={stepModalOpen}
+        onClose={() => setStepModalOpen(false)}
+        title="¿Cómo se calcula el Presupuesto Fiscal?"
+        type="dashboard"
+        params={{ gestionId: 1, regionalId, linea }}
+        moneda={moneda}
+        onOpenFullPage={() => onNavigate?.('explicacion')}
+        onAskCopilot={onAskCopilot}
+      />
     </div>
   );
 }

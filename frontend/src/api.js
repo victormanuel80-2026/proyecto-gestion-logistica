@@ -1,11 +1,23 @@
 const BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
+export function getActiveUserName() {
+  try {
+    return localStorage.getItem("erp_active_user") || "Lic. Carlos Montero (Gerente Comercial)";
+  } catch {
+    return "Gerente Comercial";
+  }
+}
+
 export async function fetchApi(endpoint, options = {}) {
   try {
-    const res = await fetch(`${BASE_URL}${endpoint}`, options);
+    const headers = {
+      "X-User": getActiveUserName(),
+      ...(options.headers || {}),
+    };
+    const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: res.statusText }));
-      throw new Error(err.message || err.detail || "Error en la petición");
+      throw new Error(err.detail?.message || err.message || err.detail || "Error en la petición");
     }
     return await res.json();
   } catch (error) {
@@ -118,11 +130,79 @@ export const api = {
     body: JSON.stringify(data)
   }),
 
-  // Copilot IA
+  // Copilot IA & Sugerencias Contextuales
   askCopilot: (query, context = null) => fetchApi("/copilot/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ query, context })
+  }),
+  aiSuggest: (payload) => fetchApi("/ai/suggest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }),
+
+  // Explicador Paso a Paso
+  explainForecast: (productId, regionalId = null, modelName = null) => {
+    let url = `/explicar/forecast?product_id=${productId}`;
+    if (regionalId) url += `&regional_id=${regionalId}`;
+    if (modelName) url += `&model_name=${encodeURIComponent(modelName)}`;
+    return fetchApi(url);
+  },
+  explainDashboard: (gestionId = 1, regionalId = null, linea = null) => {
+    let url = `/explicar/dashboard?gestion_id=${gestionId}`;
+    if (regionalId) url += `&regional_id=${regionalId}`;
+    if (linea) url += `&linea=${encodeURIComponent(linea)}`;
+    return fetchApi(url);
+  },
+  explainProyeccion: (proyeccionId, productoId = null) => {
+    let url = `/explicar/proyeccion?proyeccion_id=${proyeccionId}`;
+    if (productoId) url += `&producto_id=${productoId}`;
+    return fetchApi(url);
+  },
+  explainPrecio: (productId, newPrice, elasticity = -0.5) =>
+    fetchApi(`/explicar/precio?product_id=${productId}&new_price=${newPrice}&elasticity=${elasticity}`),
+  explainOrdenItem: (clienteId, productoId, anualTarget, modo = "estacional") =>
+    fetchApi(`/explicar/orden-item?cliente_id=${clienteId}&producto_id=${productoId}&anual_target=${anualTarget}&modo=${encodeURIComponent(modo)}`),
+
+  // Proyecciones Comerciales (Cantidades x Precio Unitario · Gerencia -> Directorio)
+  getProyecciones: () => fetchApi("/proyecciones"),
+  createProyeccion: (data) => fetchApi("/proyecciones", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  }),
+  getProyeccionDetail: (proyId) => fetchApi(`/proyecciones/${proyId}`),
+  updateProyeccionItem: (proyId, productoId, data) => fetchApi(`/proyecciones/${proyId}/producto/${productoId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  }),
+  aplicarIaProyeccion: (proyId, data) => fetchApi(`/proyecciones/${proyId}/aplicar-ia`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  }),
+  designarGerencia: (proyId, data) => fetchApi(`/proyecciones/${proyId}/designar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  }),
+  aprobarDirectorio: (proyId, data) => fetchApi(`/proyecciones/${proyId}/aprobar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  }),
+  observarDirectorio: (proyId, data) => fetchApi(`/proyecciones/${proyId}/observar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  }),
+  reabrirProyeccion: (proyId) => fetchApi(`/proyecciones/${proyId}/reabrir`, {
+    method: "POST"
+  }),
+  deleteProyeccion: (proyId) => fetchApi(`/proyecciones/${proyId}`, {
+    method: "DELETE"
   }),
 
   // Auditoria & Usuarios

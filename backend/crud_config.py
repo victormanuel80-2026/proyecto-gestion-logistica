@@ -81,7 +81,8 @@ ENTITIES = {
         "virtual": [{"name": "margen_pct", "label": "Margen %", "format": "percent",
                      "sql": "ROUND((t.precio_base - t.costo_base) * 100.0 / NULLIF(t.precio_base, 0), 1)"}],
         "dependents": [("historico_ventas", "producto_id"), ("presupuesto_items", "producto_id"),
-                       ("planificacion_orden_item", "producto_id"), ("historico_cambios_precios", "producto_id")],
+                       ("planificacion_orden_item", "producto_id"), ("historico_cambios_precios", "producto_id"),
+                       ("proyeccion_comercial_items", "producto_id")],
     },
     "regionales": {
         "table": "regionales", "label": "Regionales / Territorios", "group": "Maestros",
@@ -182,7 +183,8 @@ ENTITIES = {
             F("fecha_fin", "Fecha fin", "date", required=True),
             F("activa", "Activa", "bool", default=1),
         ],
-        "dependents": [("presupuesto_escenarios", "gestion_id"), ("planificacion_orden_item", "gestion_id")],
+        "dependents": [("presupuesto_escenarios", "gestion_id"), ("planificacion_orden_item", "gestion_id"),
+                       ("proyecciones_comerciales", "gestion_id")],
     },
     "presupuesto_escenarios": {
         "table": "presupuesto_escenarios", "label": "Escenarios de Presupuesto", "group": "Planificación",

@@ -3,8 +3,9 @@ import { api } from '../api';
 import { UploadCloud, Download, CheckCircle, AlertTriangle, FileSpreadsheet, Search, Plus, Edit2, Trash2 } from 'lucide-react';
 import CrudTableModal from './CrudTableModal';
 import DeleteConfirmModal from './DeleteConfirmModal';
+import AiSuggestBox from './AiSuggestBox';
 
-export default function HistoricoVentasView({ regionalId }) {
+export default function HistoricoVentasView({ regionalId, onNavigate, onAskCopilot }) {
   const [data, setData] = useState({ records: [], total_records: 0, total_importe_acumulado: 0, total_unidades_acumuladas: 0 });
   const [loading, setLoading] = useState(true);
   const [anioFilter, setAnioFilter] = useState('');
@@ -124,6 +125,9 @@ export default function HistoricoVentasView({ regionalId }) {
           </div>
         </div>
       </div>
+
+      {/* Sugerencias IA sobre histórico */}
+      <AiSuggestBox modulo="historico" regionalId={regionalId} onNavigate={onNavigate} onAskCopilot={onAskCopilot} />
 
       {/* Sales History Table */}
       <div className="card">

@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { DollarSign, TrendingUp, CheckCircle, Target, Award, ArrowUpRight, BarChart2 } from 'lucide-react';
+import {
+  DollarSign, TrendingUp, CheckCircle, Target, Award, ArrowUpRight,
+  BarChart2, Calculator, Briefcase, FileSpreadsheet, Sparkles
+} from 'lucide-react';
+import AiSuggestBox from './AiSuggestBox';
+import CalculoStepModal from './CalculoStepModal';
 
-export default function DashboardView({ regionalId, linea }) {
+export default function DashboardView({ regionalId, linea, onNavigate, onAskCopilot }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [stepModalOpen, setStepModalOpen] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -31,15 +37,61 @@ export default function DashboardView({ regionalId, linea }) {
 
   const { kpis, serie_mensual_fiscal, desempeno_regionales, top_productos } = data;
 
-  // Chart max value for scaling SVG bars
   const maxVal = Math.max(
     ...serie_mensual_fiscal.map(d => Math.max(d.oficial, d.forecast, d.real || 0)),
     1000
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+      {/* Accesos rápidos simples para cualquier usuario */}
+      <div className="quick-action-grid">
+        <button type="button" className="quick-action-card" onClick={() => onNavigate?.('proyeccion')}>
+          <Briefcase size={22} color="#34d399" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Proyección Gerencia → Directorio</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Proyecta cantidades en número × precio unitario para aprobar.</div>
+          </div>
+        </button>
+
+        <button type="button" className="quick-action-card" onClick={() => onNavigate?.('explicacion')}>
+          <Calculator size={22} color="#38bdf8" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>¿Cómo se Calculó? (Paso a Paso)</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Mira las fórmulas y operaciones exactas con tus números reales.</div>
+          </div>
+        </button>
+
+        <button type="button" className="quick-action-card" onClick={() => onNavigate?.('historico')}>
+          <FileSpreadsheet size={22} color="#a78bfa" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Subir Ventas desde Excel</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Importa planillas históricas o registra nuevas ventas fácilmente.</div>
+          </div>
+        </button>
+
+        <button type="button" className="quick-action-card" onClick={() => onAskCopilot?.('')}>
+          <Sparkles size={22} color="#f59e0b" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Consultar al Asistente IA</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Pregunta sobre cualquier producto, regional, desvío o precio.</div>
+          </div>
+        </button>
+      </div>
+
+      {/* Sugerencias IA en vivo */}
+      <AiSuggestBox modulo="dashboard" regionalId={regionalId} onNavigate={onNavigate} onAskCopilot={onAskCopilot} />
+
       {/* KPI Cards */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '-10px', flexWrap: 'wrap', gap: '8px' }}>
+        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+          Resumen Financiero y Metas
+        </span>
+        <button type="button" className="btn btn-secondary" style={{ padding: '5px 12px', fontSize: '0.76rem' }} onClick={() => setStepModalOpen(true)}>
+          <Calculator size={14} color="var(--accent-cyan)" /> ¿Cómo se sacaron estos 4 números? (Paso a paso)
+        </button>
+      </div>
+
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-header">
@@ -73,35 +125,35 @@ export default function DashboardView({ regionalId, linea }) {
           </div>
           <div className="kpi-value">Bs. {kpis.total_forecast?.toLocaleString('es-BO', { minimumFractionDigits: 2 })}</div>
           <div className="kpi-subtext">
-            <span>Modelo Holt-Winters optimizado</span>
+            <span>Proyección estadística automática 12M</span>
           </div>
         </div>
 
         <div className="kpi-card amber">
           <div className="kpi-header">
-            <span className="kpi-label">Crecimiento Proyectado YoY</span>
+            <span className="kpi-label">Crecimiento vs Año Anterior</span>
             <div className="kpi-icon-wrap" style={{ color: 'var(--accent-amber)' }}><TrendingUp size={20} /></div>
           </div>
-          <div className="kpi-value">+{kpis.crecimiento_anual_pct}%</div>
+          <div className="kpi-value">{kpis.crecimiento_anual_pct >= 0 ? `+${kpis.crecimiento_anual_pct}%` : `${kpis.crecimiento_anual_pct}%`}</div>
           <div className="kpi-subtext">
-            <span>Vs. Facturación Gestión 2025</span>
+            <span>Comparado contra ventas reales 2025</span>
           </div>
         </div>
       </div>
 
       {/* Main Fiscal Chart: 12 Months Comparison */}
       <div className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap' }}>
           <div>
             <div className="card-title">
               <BarChart2 size={18} color="var(--accent-cyan)" />
               Comparativa Gestión Fiscal (Abril - Marzo): Presupuesto vs. Real vs. Forecast
             </div>
             <div className="card-subtitle">
-              Ciclo presupuestario farmacéutico de 12 periodos con seguimiento mensual de valorización en Bs.
+              Pasa el cursor sobre cualquier barra para ver el monto exacto de cada mes en Bs.
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '16px', fontSize: '0.8rem', fontWeight: 600 }}>
+          <div style={{ display: 'flex', gap: '16px', fontSize: '0.8rem', fontWeight: 600, flexWrap: 'wrap' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: 12, height: 12, background: '#0284c7', borderRadius: 2 }}></span> Presupuesto Oficial
             </span>
@@ -115,7 +167,6 @@ export default function DashboardView({ regionalId, linea }) {
         </div>
 
         <div className="card-body">
-          {/* Dynamic SVG Visualizer */}
           <div style={{ width: '100%', height: '240px', display: 'flex', alignItems: 'flex-end', gap: '12px', paddingBottom: '30px', position: 'relative' }}>
             {serie_mensual_fiscal.map((m, idx) => {
               const hOficial = Math.round((m.oficial / maxVal) * 190);
@@ -124,47 +175,36 @@ export default function DashboardView({ regionalId, linea }) {
 
               return (
                 <div key={idx} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
-                  {/* Bars group */}
                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', width: '100%', justifyContent: 'center' }}>
-                    {/* Oficial */}
-                    <div 
+                    <div
                       title={`Presupuesto Oficial ${m.mes_nombre}: Bs. ${m.oficial.toLocaleString()}`}
-                      style={{ 
-                        width: '28%', 
-                        height: `${hOficial}px`, 
-                        background: 'linear-gradient(180deg, #38bdf8, #0284c7)', 
-                        borderRadius: '3px 3px 0 0',
-                        transition: 'height 0.4s ease'
-                      }} 
+                      style={{
+                        width: '28%', height: `${hOficial}px`,
+                        background: 'linear-gradient(180deg, #38bdf8, #0284c7)',
+                        borderRadius: '3px 3px 0 0', transition: 'height 0.4s ease'
+                      }}
                     />
-                    {/* Real */}
                     {m.real !== null ? (
-                      <div 
+                      <div
                         title={`Real Ejecutado ${m.mes_nombre}: Bs. ${m.real.toLocaleString()}`}
-                        style={{ 
-                          width: '28%', 
-                          height: `${hReal}px`, 
-                          background: 'linear-gradient(180deg, #34d399, #059669)', 
-                          borderRadius: '3px 3px 0 0',
-                          transition: 'height 0.4s ease'
-                        }} 
+                        style={{
+                          width: '28%', height: `${hReal}px`,
+                          background: 'linear-gradient(180deg, #34d399, #059669)',
+                          borderRadius: '3px 3px 0 0', transition: 'height 0.4s ease'
+                        }}
                       />
                     ) : (
                       <div style={{ width: '28%', height: '4px', background: 'rgba(255,255,255,0.05)' }} title="Periodo futuro sin cierre real" />
                     )}
-                    {/* Forecast */}
-                    <div 
+                    <div
                       title={`Forecast IA ${m.mes_nombre}: Bs. ${m.forecast.toLocaleString()}`}
-                      style={{ 
-                        width: '28%', 
-                        height: `${hForecast}px`, 
-                        background: 'linear-gradient(180deg, #a78bfa, #7c3aed)', 
-                        borderRadius: '3px 3px 0 0',
-                        transition: 'height 0.4s ease'
-                      }} 
+                      style={{
+                        width: '28%', height: `${hForecast}px`,
+                        background: 'linear-gradient(180deg, #a78bfa, #7c3aed)',
+                        borderRadius: '3px 3px 0 0', transition: 'height 0.4s ease'
+                      }}
                     />
                   </div>
-                  {/* Label */}
                   <div style={{ marginTop: '10px', fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                     {m.mes_nombre}
                   </div>
@@ -176,8 +216,7 @@ export default function DashboardView({ regionalId, linea }) {
       </div>
 
       {/* Two Columns: Regional Performance + Top Products */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))', gap: '24px' }}>
-        {/* Regional Execution */}
+      <div className="responsive-equal-col">
         <div className="card">
           <div className="card-header">
             <div className="card-title">
@@ -203,8 +242,7 @@ export default function DashboardView({ regionalId, linea }) {
                       width: `${Math.min(pct, 100)}%`,
                       height: '100%',
                       background: isOver ? 'linear-gradient(90deg, #10b981, #06b6d4)' : 'linear-gradient(90deg, #f59e0b, #ef4444)',
-                      borderRadius: '4px',
-                      transition: 'width 0.5s ease'
+                      borderRadius: '4px', transition: 'width 0.5s ease'
                     }} />
                   </div>
                 </div>
@@ -213,7 +251,6 @@ export default function DashboardView({ regionalId, linea }) {
           </div>
         </div>
 
-        {/* Top CORE Products */}
         <div className="card">
           <div className="card-header">
             <div className="card-title">
@@ -237,9 +274,7 @@ export default function DashboardView({ regionalId, linea }) {
                 {top_productos.map(p => (
                   <tr key={p.id}>
                     <td><span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{p.codigo}</span></td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{p.nombre}</div>
-                    </td>
+                    <td><div style={{ fontWeight: 600 }}>{p.nombre}</div></td>
                     <td><span className="badge-tag secondary">{p.linea}</span></td>
                     <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{p.unidades.toLocaleString()}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
@@ -252,6 +287,17 @@ export default function DashboardView({ regionalId, linea }) {
           </div>
         </div>
       </div>
+
+      {/* Step-by-step Modal */}
+      <CalculoStepModal
+        isOpen={stepModalOpen}
+        onClose={() => setStepModalOpen(false)}
+        title="¿Cómo se calcularon los 4 Indicadores del Dashboard?"
+        type="dashboard"
+        params={{ gestionId: 1, regionalId, linea }}
+        onOpenFullPage={() => onNavigate?.('explicacion')}
+        onAskCopilot={onAskCopilot}
+      />
     </div>
   );
 }

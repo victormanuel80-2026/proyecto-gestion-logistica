@@ -8,15 +8,23 @@ import json
 from database import get_db, init_db, log_audit, bootstrap_db
 from forecasting import run_all_models_and_select_best
 from solver import optimize_parameters_solver
-from ai_assistant import ask_copilot
+from ai_assistant import ask_copilot, get_contextual_suggestions
 from excel_processor import generate_sample_excel_template, process_excel_import
 from crud import router as crud_router
+from proyecciones_routes import router as proyecciones_router, ensure_proyeccion_seed
+from explainer import (
+    explain_forecast,
+    explain_dashboard,
+    explain_proyeccion,
+    explain_precio,
+    explain_orden_item,
+)
 import persistence
 
 app = FastAPI(
     title="Commercial Planning & AI Forecasting API",
     description="Plataforma Empresarial de Planificación Comercial, Presupuesto, Mercado y Forecasting IA (multi-sector)",
-    version="2.1.0"
+    version="2.2.0"
 )
 
 # Enable CORS for frontend
@@ -29,6 +37,7 @@ app.add_middleware(
 )
 
 app.include_router(crud_router)
+app.include_router(proyecciones_router)
 
 # Guardar la BD en GitHub tras cada operación de escritura exitosa (solo en la nube).
 @app.middleware("http")
@@ -46,6 +55,7 @@ def on_startup():
     # Si la BD queda vacía (sin snapshot), cargar datos de demostración.
     from seed_data import seed_all
     seed_all()
+    ensure_proyeccion_seed()
 
 @app.on_event("shutdown")
 def on_shutdown():
@@ -851,12 +861,85 @@ def simular_cambio_precio(req: PriceSimulationRequest):
     }
 
 # ==========================================
-# 11. ASISTENTE IA COPILOT COMERCIAL
+# 11. ASISTENTE IA COPILOT COMERCIAL & SUGERENCIAS CONTEXTUALES
 # ==========================================
+class AiSuggestRequest(BaseModel):
+    modulo: str = "general"
+    entidad: Optional[str] = None
+    product_id: Optional[int] = None
+    regional_id: Optional[int] = None
+    cliente_id: Optional[int] = None
+    escenario_id: Optional[int] = None
+    proyeccion_id: Optional[int] = None
+    data: Optional[Dict[str, Any]] = None
+
+
 @app.post("/api/copilot/chat")
 def chat_copilot(query_data: CopilotQuery):
     response = ask_copilot(query_data.query, query_data.context)
     return response
+
+
+@app.post("/api/ai/suggest")
+def ai_suggest(req: AiSuggestRequest):
+    return get_contextual_suggestions(req.dict())
+
+
+# ==========================================
+# 11B. EXPLICADOR PASO A PASO DE CÁLCULOS Y FÓRMULAS
+# ==========================================
+@app.get("/api/explicar/forecast")
+def api_explicar_forecast(
+    product_id: int = Query(...),
+    regional_id: Optional[int] = Query(None),
+    model_name: Optional[str] = Query(None)
+):
+    res = explain_forecast(product_id, regional_id, model_name)
+    if "error" in res:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
+
+@app.get("/api/explicar/dashboard")
+def api_explicar_dashboard(
+    gestion_id: int = Query(1),
+    regional_id: Optional[int] = Query(None),
+    linea: Optional[str] = Query(None)
+):
+    return explain_dashboard(gestion_id, regional_id, linea)
+
+
+@app.get("/api/explicar/proyeccion")
+def api_explicar_proyeccion(
+    proyeccion_id: int = Query(...),
+    producto_id: Optional[int] = Query(None)
+):
+    res = explain_proyeccion(proyeccion_id, producto_id)
+    if "error" in res:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
+
+@app.get("/api/explicar/precio")
+def api_explicar_precio(
+    product_id: int = Query(...),
+    new_price: float = Query(...),
+    elasticity: float = Query(-0.5)
+):
+    res = explain_precio(product_id, new_price, elasticity)
+    if "error" in res:
+        raise HTTPException(status_code=404, detail=res["error"])
+    return res
+
+
+@app.get("/api/explicar/orden-item")
+def api_explicar_orden_item(
+    cliente_id: int = Query(...),
+    producto_id: int = Query(...),
+    anual_target: float = Query(...),
+    modo: str = Query("estacional")
+):
+    return explain_orden_item(cliente_id, producto_id, anual_target, modo)
 
 # ==========================================
 # 12. AUDITORÍA, SEGURIDAD & USUARIOS
