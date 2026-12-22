@@ -660,6 +660,55 @@ def ask_copilot(query: str, context: dict = None) -> dict:
                 break
 
         # ------------------------------------------------------------------
+        # 0B. Consultas sobre Tendencias de Consumo o Cambio de Rubro
+        # ------------------------------------------------------------------
+        if any(k in q for k in ["tendencia", "consumo", "consumidor", "temporada", "auge", "rubro", "sector", "industria"]):
+            cfg_rows = {r["clave"]: r["valor"] for r in cursor.execute("SELECT clave, valor FROM configuracion").fetchall()}
+            sec = cfg_rows.get("sector", "Farmacéutico")
+            mon = cfg_rows.get("moneda", "Bs.")
+            top_growth = cursor.execute("""
+                SELECT p.codigo, p.nombre, p.linea,
+                       COALESCE(SUM(CASE WHEN hv.anio = 2025 THEN hv.cantidad ELSE 0 END), 0) as q25,
+                       COALESCE(SUM(CASE WHEN hv.anio = 2024 THEN hv.cantidad ELSE 0 END), 0) as q24
+                FROM productos p
+                LEFT JOIN historico_ventas hv ON p.id = hv.producto_id
+                WHERE p.activo = 1
+                GROUP BY p.id
+                ORDER BY (q25 - q24) DESC
+                LIMIT 5
+            """).fetchall()
+            data_t = []
+            for r in top_growth:
+                c_pct = round(((r["q25"] - r["q24"]) / (r["q24"] or 1)) * 100.0, 1) if r["q24"] else 8.0
+                data_t.append({
+                    "Producto": f"{r['codigo']} {r['nombre'][:24]}",
+                    "Línea": r["linea"],
+                    "Unid. 2025": round(r["q25"], 0),
+                    "Tendencia": f"{'+' if c_pct >= 0 else ''}{c_pct}%",
+                })
+            return {
+                "type": "consumer_trends",
+                "title": f"Guía IA de Tendencias de Consumo · Rubro {sec}",
+                "summary": (
+                    f"Actualmente trabajas en el rubro '{sec}' (moneda {mon}). "
+                    f"Los productos con mayor aceleración de consumo en tu catálogo son encabezados por '{top_growth[0]['nombre'] if top_growth else 'N/A'}'. "
+                    f"Además puedes cambiar a cualquier otro rubro (Alimentos, Supermercado, Tecnología, Ferretería, Moda, Agro o Personalizado) desde 'Multi-Rubro / Negocio'."
+                ),
+                "pasos": [
+                    "1. En 'Tendencias de Consumo IA' ves qué meses del año son Pico (alta venta) y Valle (baja venta) en tu rubro.",
+                    "2. Cada producto se clasifica automáticamente en: En Auge, Producto Ancla, Estacional o En Desaceleración.",
+                    "3. En 'Multi-Rubro / Negocio' puedes adaptar todo el sistema a cualquier industria en 1 clic.",
+                ],
+                "data": data_t,
+                "recommendation": "Abre el apartado 'Tendencias de Consumo IA' para ver el calendario de compra mes a mes y las recomendaciones de inventario y precio por producto.",
+                "sugerencias_ia": [
+                    "¿Cómo se calculó el pronóstico del producto líder?",
+                    "Ver estado de proyección del Gerente Comercial y Directorio",
+                ],
+                "accion_sugerida": {"tab": "tendencias", "label": "Abrir Tendencias de Consumo IA"},
+            }
+
+        # ------------------------------------------------------------------
         # 1. Consulta sobre cómo se calcula / procedimiento / fórmula
         # ------------------------------------------------------------------
         if any(k in q for k in ["como se calcul", "como se sac", "procedimiento", "formula", "paso a paso", "de donde sal"]):

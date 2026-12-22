@@ -7,6 +7,7 @@ import AiSuggestBox from './AiSuggestBox';
 
 export default function MercadoCupView({ onNavigate, onAskCopilot }) {
   const [data, setData] = useState([]);
+  const [mercadosOpts, setMercadosOpts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedMercado, setSelectedMercado] = useState('');
   const [config, setConfig] = useState({});
@@ -19,9 +20,11 @@ export default function MercadoCupView({ onNavigate, onAskCopilot }) {
     setLoading(true);
     Promise.all([
       api.getMercadoCup(selectedMercado || null),
+      api.getMercadoCup(null),
       api.getConfig()
-    ]).then(([res, cfg]) => {
+    ]).then(([res, allMerc, cfg]) => {
       setData(res);
+      setMercadosOpts([...new Set((allMerc || []).map(m => m.mercado).filter(Boolean))]);
       setConfig(cfg || {});
       setLoading(false);
     }).catch(err => {
@@ -51,11 +54,9 @@ export default function MercadoCupView({ onNavigate, onAskCopilot }) {
               onChange={e => setSelectedMercado(e.target.value)}
             >
               <option value="">Todos los Mercados Auditados</option>
-              <option value="Mercado Analgésicos">Mercado Analgésicos (N02B)</option>
-              <option value="Mercado Antibióticos">Mercado Antibióticos (J01CR)</option>
-              <option value="Mercado Cardiovascular">Mercado Cardiovascular (C09CA)</option>
-              <option value="Mercado Gastrointestinal">Mercado Gastrointestinal (A02BC)</option>
-              <option value="Mercado Respiratorio">Mercado Respiratorio (R03AC)</option>
+              {mercadosOpts.map((m, idx) => (
+                <option key={idx} value={m}>{m}</option>
+              ))}
             </select>
           </div>
 

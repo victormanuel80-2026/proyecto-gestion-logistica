@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   BarChart3, Pill, FileSpreadsheet, Calendar, Network,
   Cpu, Globe, DollarSign, ShieldCheck, Sparkles, Database,
-  Settings, Calculator, Briefcase, HelpCircle, Menu, X
+  Settings, Calculator, Briefcase, HelpCircle, Menu, X, Compass, TrendingUp
 } from 'lucide-react';
 
 import { api } from './api';
@@ -19,6 +19,8 @@ import ConfiguracionView from './components/ConfiguracionView';
 import AuditoriaView from './components/AuditoriaView';
 import ProyeccionComercialView from './components/ProyeccionComercialView';
 import ExplicacionCalculoView from './components/ExplicacionCalculoView';
+import TendenciasConsumoIAView from './components/TendenciasConsumoIAView';
+import RubrosView from './components/RubrosView';
 import CopilotModal from './components/CopilotModal';
 import GuiaFacilModal from './components/GuiaFacilModal';
 
@@ -60,18 +62,22 @@ export default function App() {
     }
   });
 
-  useEffect(() => {
+  const refreshGlobalOptions = () => {
     api.getConfig().then(cfg => {
       if (cfg) setConfig(cfg);
-    });
+    }).catch(() => {});
     api.getRegionales().then(regs => {
       if (Array.isArray(regs)) setRegionalesDisponibles(regs);
     }).catch(() => {});
-    api.listRows('catalogos', { f_tipo: 'linea', limit: 50 }).then(res => {
-      if (res.rows?.length) {
-        setLineasDisponibles(res.rows.map(r => r.valor));
+    api.getProductos().then(prods => {
+      if (Array.isArray(prods) && prods.length) {
+        setLineasDisponibles([...new Set(prods.map(p => p.linea).filter(Boolean))]);
       }
     }).catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshGlobalOptions();
   }, []);
 
   const handleUserChange = (val) => {
@@ -92,11 +98,18 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
+  const handleRubroUpdated = (newCfg) => {
+    if (newCfg) setConfig(prev => ({ ...prev, ...newCfg }));
+    setSelectedLinea('');
+    refreshGlobalOptions();
+  };
+
   const navGroups = [
     {
-      title: 'Inicio y Transparencia',
+      title: 'Inicio y Multi-Rubro',
       items: [
         { id: 'dashboard', label: 'Inicio y Dashboard', icon: BarChart3, badge: 'En Vivo' },
+        { id: 'rubros', label: 'Cambiar de Rubro / Negocio', icon: Compass, badge: 'Multi-Rubro' },
         { id: 'explicacion', label: '¿Cómo se Calcula?', icon: Calculator, badge: 'Paso a Paso' },
       ]
     },
@@ -111,6 +124,7 @@ export default function App() {
     {
       title: 'Inteligencia e IA',
       items: [
+        { id: 'tendencias', label: 'Tendencias de Consumo IA', icon: TrendingUp, badge: 'Guía IA' },
         { id: 'forecast', label: 'Pronósticos IA y Solver', icon: Cpu, badge: 'AutoML' },
         { id: 'precios', label: 'Simulador de Precios', icon: DollarSign },
         { id: 'mercado', label: 'Estudio de Mercado', icon: Globe },
@@ -218,8 +232,21 @@ export default function App() {
             </button>
             <div className="header-title-zone">
               <h1>{config.empresa_nombre} · Planificación Comercial & IA</h1>
-              <p>
-                Sector: <strong>{config.sector || 'Comercial'}</strong> | Gestión 2026-2027 (Abril – Marzo)
+              <p style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span>Rubro: <strong>{config.sector || 'Comercial'}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('rubros')}
+                  style={{
+                    background: 'rgba(6,182,212,0.16)', border: '1px solid rgba(6,182,212,0.4)',
+                    color: '#38bdf8', borderRadius: '12px', padding: '1px 8px', fontSize: '0.7rem',
+                    fontWeight: 700, cursor: 'pointer'
+                  }}
+                  title="Cambiar a cualquier otro rubro o negocio"
+                >
+                  Cambiar rubro
+                </button>
+                <span>| Gestión 2026-2027 (Abril – Marzo)</span>
               </p>
             </div>
           </div>
@@ -277,6 +304,22 @@ export default function App() {
         <section className="content-body">
           {activeTab === 'dashboard' && (
             <DashboardView
+              regionalId={selectedRegional ? parseInt(selectedRegional) : null}
+              linea={selectedLinea || null}
+              onNavigate={handleNavigate}
+              onAskCopilot={openCopilotWith}
+            />
+          )}
+
+          {activeTab === 'rubros' && (
+            <RubrosView
+              onRubroChanged={handleRubroUpdated}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activeTab === 'tendencias' && (
+            <TendenciasConsumoIAView
               regionalId={selectedRegional ? parseInt(selectedRegional) : null}
               linea={selectedLinea || null}
               onNavigate={handleNavigate}
@@ -346,7 +389,7 @@ export default function App() {
           )}
 
           {activeTab === 'configuracion' && (
-            <ConfiguracionView onConfigSaved={(newCfg) => setConfig(newCfg)} />
+            <ConfiguracionView onConfigSaved={handleRubroUpdated} />
           )}
 
           {activeTab === 'auditoria' && (

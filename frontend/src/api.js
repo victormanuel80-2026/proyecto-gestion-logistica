@@ -1,4 +1,28 @@
+import {
+  fallbackGetProyecciones,
+  fallbackGetProyeccionDetail,
+  fallbackCreateProyeccion,
+  fallbackUpdateProyeccionItem,
+  fallbackAplicarIaProyeccion,
+  fallbackDesignarGerencia,
+  fallbackAprobarDirectorio,
+  fallbackObservarDirectorio,
+  fallbackReabrirProyeccion,
+  fallbackDeleteProyeccion,
+  fallbackExplainForecast,
+  fallbackExplainDashboard,
+  fallbackExplainProyeccion,
+  fallbackExplainPrecio,
+  fallbackExplainOrdenItem,
+  fallbackGetTendenciasConsumo,
+  fallbackGetRubrosCatalogo,
+  fallbackActivarRubro,
+  fallbackAiSuggest,
+  fallbackEnhanceCopilot,
+} from "./engine/analyticsEngine";
+
 const BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
+let useClientV2Engine = false;
 
 export function getActiveUserName() {
   try {
@@ -17,12 +41,31 @@ export async function fetchApi(endpoint, options = {}) {
     const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: res.statusText }));
-      throw new Error(err.detail?.message || err.message || err.detail || "Error en la petición");
+      const errorObj = new Error(err.detail?.message || err.message || err.detail || "Error en la petición");
+      errorObj.status = res.status;
+      throw errorObj;
     }
     return await res.json();
   } catch (error) {
-    console.error(`API Error on ${endpoint}:`, error);
+    if (error?.status !== 404) {
+      console.error(`API Error on ${endpoint}:`, error);
+    }
     throw error;
+  }
+}
+
+async function withFallback(primaryFn, fallbackFn) {
+  if (useClientV2Engine) {
+    return fallbackFn();
+  }
+  try {
+    return await primaryFn();
+  } catch (err) {
+    if (err?.status === 404 || !err?.status) {
+      if (err?.status === 404) useClientV2Engine = true;
+      return await fallbackFn();
+    }
+    throw err;
   }
 }
 
@@ -131,79 +174,151 @@ export const api = {
   }),
 
   // Copilot IA & Sugerencias Contextuales
-  askCopilot: (query, context = null) => fetchApi("/copilot/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, context })
-  }),
-  aiSuggest: (payload) => fetchApi("/ai/suggest", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  }),
+  askCopilot: async (query, context = null) => {
+    try {
+      const res = await fetchApi("/copilot/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, context })
+      });
+      return await fallbackEnhanceCopilot(fetchApi, query, res);
+    } catch {
+      return await fallbackEnhanceCopilot(fetchApi, query, null);
+    }
+  },
+  aiSuggest: (payload) => withFallback(
+    () => fetchApi("/ai/suggest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }),
+    () => fallbackAiSuggest(fetchApi, payload)
+  ),
+
+  // Tendencias de Consumo IA & Multi-Rubro
+  getTendenciasConsumo: (regionalId = null, linea = null) => {
+    let url = `/ai/tendencias?`;
+    if (regionalId) url += `regional_id=${regionalId}&`;
+    if (linea) url += `linea=${encodeURIComponent(linea)}`;
+    return withFallback(
+      () => fetchApi(url),
+      () => fallbackGetTendenciasConsumo(fetchApi, regionalId, linea)
+    );
+  },
+  getRubrosCatalogo: () => withFallback(
+    () => fetchApi("/rubros/catalogo"),
+    () => fallbackGetRubrosCatalogo(fetchApi)
+  ),
+  activarRubro: (data) => withFallback(
+    () => fetchApi("/rubros/activar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackActivarRubro(fetchApi, data)
+  ),
 
   // Explicador Paso a Paso
   explainForecast: (productId, regionalId = null, modelName = null) => {
     let url = `/explicar/forecast?product_id=${productId}`;
     if (regionalId) url += `&regional_id=${regionalId}`;
     if (modelName) url += `&model_name=${encodeURIComponent(modelName)}`;
-    return fetchApi(url);
+    return withFallback(
+      () => fetchApi(url),
+      () => fallbackExplainForecast(fetchApi, productId, regionalId, modelName)
+    );
   },
   explainDashboard: (gestionId = 1, regionalId = null, linea = null) => {
     let url = `/explicar/dashboard?gestion_id=${gestionId}`;
     if (regionalId) url += `&regional_id=${regionalId}`;
     if (linea) url += `&linea=${encodeURIComponent(linea)}`;
-    return fetchApi(url);
+    return withFallback(
+      () => fetchApi(url),
+      () => fallbackExplainDashboard(fetchApi, gestionId, regionalId, linea)
+    );
   },
   explainProyeccion: (proyeccionId, productoId = null) => {
     let url = `/explicar/proyeccion?proyeccion_id=${proyeccionId}`;
     if (productoId) url += `&producto_id=${productoId}`;
-    return fetchApi(url);
+    return withFallback(
+      () => fetchApi(url),
+      () => fallbackExplainProyeccion(fetchApi, proyeccionId, productoId)
+    );
   },
-  explainPrecio: (productId, newPrice, elasticity = -0.5) =>
-    fetchApi(`/explicar/precio?product_id=${productId}&new_price=${newPrice}&elasticity=${elasticity}`),
-  explainOrdenItem: (clienteId, productoId, anualTarget, modo = "estacional") =>
-    fetchApi(`/explicar/orden-item?cliente_id=${clienteId}&producto_id=${productoId}&anual_target=${anualTarget}&modo=${encodeURIComponent(modo)}`),
+  explainPrecio: (productId, newPrice, elasticity = -0.5) => withFallback(
+    () => fetchApi(`/explicar/precio?product_id=${productId}&new_price=${newPrice}&elasticity=${elasticity}`),
+    () => fallbackExplainPrecio(fetchApi, productId, newPrice, elasticity)
+  ),
+  explainOrdenItem: (clienteId, productoId, anualTarget, modo = "estacional") => withFallback(
+    () => fetchApi(`/explicar/orden-item?cliente_id=${clienteId}&producto_id=${productoId}&anual_target=${anualTarget}&modo=${encodeURIComponent(modo)}`),
+    () => fallbackExplainOrdenItem(fetchApi, clienteId, productoId, anualTarget, modo)
+  ),
 
   // Proyecciones Comerciales (Cantidades x Precio Unitario · Gerencia -> Directorio)
-  getProyecciones: () => fetchApi("/proyecciones"),
-  createProyeccion: (data) => fetchApi("/proyecciones", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  }),
-  getProyeccionDetail: (proyId) => fetchApi(`/proyecciones/${proyId}`),
-  updateProyeccionItem: (proyId, productoId, data) => fetchApi(`/proyecciones/${proyId}/producto/${productoId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  }),
-  aplicarIaProyeccion: (proyId, data) => fetchApi(`/proyecciones/${proyId}/aplicar-ia`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  }),
-  designarGerencia: (proyId, data) => fetchApi(`/proyecciones/${proyId}/designar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  }),
-  aprobarDirectorio: (proyId, data) => fetchApi(`/proyecciones/${proyId}/aprobar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  }),
-  observarDirectorio: (proyId, data) => fetchApi(`/proyecciones/${proyId}/observar`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  }),
-  reabrirProyeccion: (proyId) => fetchApi(`/proyecciones/${proyId}/reabrir`, {
-    method: "POST"
-  }),
-  deleteProyeccion: (proyId) => fetchApi(`/proyecciones/${proyId}`, {
-    method: "DELETE"
-  }),
+  getProyecciones: () => withFallback(
+    () => fetchApi("/proyecciones"),
+    () => fallbackGetProyecciones(fetchApi)
+  ),
+  createProyeccion: (data) => withFallback(
+    () => fetchApi("/proyecciones", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackCreateProyeccion(fetchApi, data)
+  ),
+  getProyeccionDetail: (proyId) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}`),
+    () => fallbackGetProyeccionDetail(fetchApi, proyId)
+  ),
+  updateProyeccionItem: (proyId, productoId, data) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}/producto/${productoId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackUpdateProyeccionItem(fetchApi, proyId, productoId, data)
+  ),
+  aplicarIaProyeccion: (proyId, data) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}/aplicar-ia`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackAplicarIaProyeccion(fetchApi, proyId, data)
+  ),
+  designarGerencia: (proyId, data) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}/designar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackDesignarGerencia(fetchApi, proyId, data)
+  ),
+  aprobarDirectorio: (proyId, data) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}/aprobar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackAprobarDirectorio(fetchApi, proyId, data)
+  ),
+  observarDirectorio: (proyId, data) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}/observar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    }),
+    () => fallbackObservarDirectorio(fetchApi, proyId, data)
+  ),
+  reabrirProyeccion: (proyId) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}/reabrir`, { method: "POST" }),
+    () => fallbackReabrirProyeccion(fetchApi, proyId)
+  ),
+  deleteProyeccion: (proyId) => withFallback(
+    () => fetchApi(`/proyecciones/${proyId}`, { method: "DELETE" }),
+    () => fallbackDeleteProyeccion(fetchApi, proyId)
+  ),
 
   // Auditoria & Usuarios
   getAuditoriaLogs: () => fetchApi("/auditoria?limit=50"),

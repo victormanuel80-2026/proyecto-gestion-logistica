@@ -12,6 +12,7 @@ from ai_assistant import ask_copilot, get_contextual_suggestions
 from excel_processor import generate_sample_excel_template, process_excel_import
 from crud import router as crud_router
 from proyecciones_routes import router as proyecciones_router, ensure_proyeccion_seed
+from rubros_manager import router as rubros_router
 from explainer import (
     explain_forecast,
     explain_dashboard,
@@ -24,7 +25,7 @@ import persistence
 app = FastAPI(
     title="Commercial Planning & AI Forecasting API",
     description="Plataforma Empresarial de Planificación Comercial, Presupuesto, Mercado y Forecasting IA (multi-sector)",
-    version="2.2.0"
+    version="2.3.0"
 )
 
 # Enable CORS for frontend
@@ -38,6 +39,7 @@ app.add_middleware(
 
 app.include_router(crud_router)
 app.include_router(proyecciones_router)
+app.include_router(rubros_router)
 
 # Guardar la BD en GitHub tras cada operación de escritura exitosa (solo en la nube).
 @app.middleware("http")

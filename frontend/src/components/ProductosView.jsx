@@ -7,6 +7,7 @@ import AiSuggestBox from './AiSuggestBox';
 
 export default function ProductosView({ onNavigate, onAskCopilot }) {
   const [productos, setProductos] = useState([]);
+  const [lineasOpts, setLineasOpts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedLinea, setSelectedLinea] = useState('');
@@ -21,9 +22,11 @@ export default function ProductosView({ onNavigate, onAskCopilot }) {
     setLoading(true);
     Promise.all([
       api.getProductos(selectedLinea || null, coreOnly ? 1 : null, search || null),
+      api.getProductos(),
       api.getConfig()
-    ]).then(([prods, cfg]) => {
+    ]).then(([prods, allProds, cfg]) => {
       setProductos(prods);
+      setLineasOpts([...new Set((allProds || []).map(p => p.linea).filter(Boolean))]);
       setConfig(cfg || {});
       setLoading(false);
     }).catch(err => {
@@ -75,13 +78,9 @@ export default function ProductosView({ onNavigate, onAskCopilot }) {
               onChange={e => setSelectedLinea(e.target.value)}
             >
               <option value="">Todas las Líneas</option>
-              <option value="Línea Ética">Línea Ética</option>
-              <option value="Línea Cardiometabólica">Línea Cardiometabólica</option>
-              <option value="Línea Respiratoria">Línea Respiratoria</option>
-              <option value="Línea Gastrointestinal">Línea Gastrointestinal</option>
-              <option value="Línea Hospitalaria">Línea Hospitalaria</option>
-              <option value="Línea Pediátrica">Línea Pediátrica</option>
-              <option value="Línea OTC">Línea OTC</option>
+              {lineasOpts.map((l, idx) => (
+                <option key={idx} value={l}>{l}</option>
+              ))}
             </select>
 
             <button 

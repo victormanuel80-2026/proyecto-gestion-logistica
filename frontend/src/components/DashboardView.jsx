@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import {
   DollarSign, TrendingUp, CheckCircle, Target, Award, ArrowUpRight,
-  BarChart2, Calculator, Briefcase, FileSpreadsheet, Sparkles
+  BarChart2, Calculator, Briefcase, Sparkles, Compass
 } from 'lucide-react';
 import AiSuggestBox from './AiSuggestBox';
 import CalculoStepModal from './CalculoStepModal';
@@ -62,19 +62,19 @@ export default function DashboardView({ regionalId, linea, onNavigate, onAskCopi
           </div>
         </button>
 
-        <button type="button" className="quick-action-card" onClick={() => onNavigate?.('historico')}>
-          <FileSpreadsheet size={22} color="#a78bfa" style={{ flexShrink: 0, marginTop: 2 }} />
+        <button type="button" className="quick-action-card" onClick={() => onNavigate?.('tendencias')}>
+          <TrendingUp size={22} color="#a78bfa" style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Subir Ventas desde Excel</div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Importa planillas históricas o registra nuevas ventas fácilmente.</div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Tendencias de Consumo IA</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Guía IA de temporadas pico, auge y comportamiento en tu rubro.</div>
           </div>
         </button>
 
-        <button type="button" className="quick-action-card" onClick={() => onAskCopilot?.('')}>
-          <Sparkles size={22} color="#f59e0b" style={{ flexShrink: 0, marginTop: 2 }} />
+        <button type="button" className="quick-action-card" onClick={() => onNavigate?.('rubros')}>
+          <Compass size={22} color="#f59e0b" style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Consultar al Asistente IA</div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Pregunta sobre cualquier producto, regional, desvío o precio.</div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Cambiar de Rubro (Cualquier Negocio)</div>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Alimentos, Supermercado, Tecnología, Ferretería, Moda, Agro o Propio.</div>
           </div>
         </button>
       </div>
